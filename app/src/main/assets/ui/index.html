@@ -26,87 +26,133 @@
         <circle cx="13" cy="7" r="2.4" fill="none" stroke="currentColor" stroke-width="2.2"/>
         <circle cx="9" cy="17" r="2.4" fill="none" stroke="currentColor" stroke-width="2.2"/>
       </symbol>
+      <symbol id="i-link" viewBox="0 0 24 24">
+        <path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="i-share" viewBox="0 0 24 24">
+        <circle cx="17.5" cy="5.5" r="2.6" fill="none" stroke="currentColor" stroke-width="2"/>
+        <circle cx="6.5" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="2"/>
+        <circle cx="17.5" cy="18.5" r="2.6" fill="none" stroke="currentColor" stroke-width="2"/>
+        <path d="M8.8 10.7l6.4-3.9M8.8 13.3l6.4 3.9" stroke="currentColor" stroke-width="2"/>
+      </symbol>
+      <symbol id="i-back" viewBox="0 0 24 24">
+        <path d="M14.5 5.5L8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="i-chev" viewBox="0 0 24 24">
+        <path d="M9.5 5.5L16 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="i-bolt" viewBox="0 0 24 24">
+        <path d="M13.2 2.8L5.5 13.4h5.6l-1 7.8 7.7-10.6h-5.6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="i-layers" viewBox="0 0 24 24">
+        <path d="M12 3.5l8.5 4.5-8.5 4.5-8.5-4.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M3.5 12l8.5 4.5 8.5-4.5M3.5 16l8.5 4.5 8.5-4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="i-user" viewBox="0 0 24 24">
+        <circle cx="12" cy="8.5" r="3.8" fill="none" stroke="currentColor" stroke-width="2"/>
+        <path d="M4.8 20c.9-3.6 3.8-5.6 7.2-5.6s6.3 2 7.2 5.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </symbol>
     </defs>
   </svg>
 
   <!-- Home -->
-  <main id="home" class="view">
-    <header class="masthead">
-      <h1 class="wordmark"><svg class="wordmark__icon" aria-hidden="true"><use href="#i-lens"/></svg>Rezi-Check</h1>
-      <p class="masthead__sub" data-i18n="app.sub"></p>
+  <main id="home" class="view view--tabbed">
+    <header class="hero">
+      <p class="hero__brand"><svg class="hero__icon" aria-hidden="true"><use href="#i-lens"/></svg>Rezi-Check</p>
+      <h1 class="hero__title" data-i18n="app.hero"></h1>
+      <p class="hero__sub" data-i18n="app.sub"></p>
     </header>
 
-    <div id="update" class="update" hidden>
-      <p id="updateText" class="update__text"></p>
-      <div class="update__actions">
-        <button id="updateGet" class="btn btn--quiet" type="button" data-i18n="update.get"></button>
-        <button id="updateLater" class="btn btn--quiet" type="button" data-i18n="update.later"></button>
-      </div>
-    </div>
-
-    <div id="error" class="alert" hidden></div>
-
-    <section class="sheet form" data-i18n-aria="form.aria">
-      <label class="field__label" for="link" data-i18n="form.label"></label>
-      <div class="field">
-        <input id="link" class="field__input" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false">
-        <button id="paste" class="btn btn--quiet field__paste" type="button" data-i18n="form.paste"></button>
-      </div>
-
-      <fieldset class="mode">
-        <legend class="field__label" data-i18n="form.mode"></legend>
-        <div class="seg" role="radiogroup">
-          <label class="seg__opt"><input type="radio" name="mode" value="quick" checked><span data-i18n="mode.quick"></span></label>
-          <label class="seg__opt"><input type="radio" name="mode" value="deep"><span data-i18n="mode.deep"></span></label>
+    <div class="home__body">
+      <section class="sheet form" data-i18n-aria="form.aria">
+        <label class="field__label" for="link" data-i18n="form.label"></label>
+        <div class="field">
+          <svg class="field__icon" aria-hidden="true"><use href="#i-link"/></svg>
+          <input id="link" class="field__input" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <button id="paste" class="btn btn--chip field__paste" type="button" data-i18n="form.paste"></button>
         </div>
-        <p id="modeHint" class="mode__hint"></p>
-      </fieldset>
 
-      <button id="go" class="btn btn--primary btn--wide" type="button" data-i18n="form.go"></button>
-    </section>
+        <fieldset class="mode">
+          <legend class="field__label" data-i18n="form.mode"></legend>
+          <div class="seg" role="radiogroup">
+            <label class="seg__opt"><input type="radio" name="mode" value="quick" checked><span><svg aria-hidden="true"><use href="#i-bolt"/></svg><span data-i18n="mode.quick"></span></span></label>
+            <label class="seg__opt"><input type="radio" name="mode" value="deep"><span><svg aria-hidden="true"><use href="#i-layers"/></svg><span data-i18n="mode.deep"></span></span></label>
+          </div>
+          <p id="modeHint" class="mode__hint"></p>
+        </fieldset>
 
-    <section class="account" data-i18n-aria="acc.aria">
-      <p class="account__state"><span class="account__dot" aria-hidden="true"></span><span id="accText"></span>
-        <button id="accInfoBtn" class="info-btn" type="button" aria-expanded="false" aria-controls="accInfo" data-i18n-aria="info.aria"><span aria-hidden="true">i</span></button></p>
-      <button id="accBtn" class="btn btn--quiet" type="button"></button>
-    </section>
-    <div id="accInfo" class="info" hidden>
-      <h2 class="info__title" data-i18n="info.title"></h2>
-      <p data-i18n="info.why"></p>
-      <ul class="info__list">
-        <li data-i18n="info.p1"></li>
-        <li data-i18n="info.p2"></li>
-        <li data-i18n="info.p3"></li>
-        <li data-i18n="info.p4"></li>
-        <li data-i18n="info.p5"></li>
-      </ul>
-      <button id="accInfoClose" class="btn btn--quiet info__close" type="button" data-i18n="info.close"></button>
+        <button id="go" class="btn btn--primary btn--wide" type="button"><svg aria-hidden="true"><use href="#i-lens"/></svg><span data-i18n="form.go"></span></button>
+      </section>
+
+      <div id="update" class="update" hidden>
+        <p id="updateText" class="update__text"></p>
+        <div class="update__actions">
+          <button id="updateGet" class="btn btn--quiet" type="button" data-i18n="update.get"></button>
+          <button id="updateLater" class="btn btn--quiet" type="button" data-i18n="update.later"></button>
+        </div>
+      </div>
+
+      <div id="error" class="alert" hidden></div>
+
+      <section class="account" data-i18n-aria="acc.aria">
+        <span class="account__badge" aria-hidden="true"><svg><use href="#i-user"/></svg><span class="account__dot"></span></span>
+        <p class="account__state"><span id="accStore" class="account__store"></span><span id="accText" class="account__text"></span></p>
+        <button id="accInfoBtn" class="info-btn" type="button" aria-expanded="false" aria-controls="accInfo" data-i18n-aria="info.aria"><span aria-hidden="true">i</span></button>
+        <button id="accBtn" class="btn btn--outline" type="button"></button>
+      </section>
+      <div id="accInfo" class="info" hidden>
+        <h2 class="info__title" data-i18n="info.title"></h2>
+        <p data-i18n="info.why"></p>
+        <ul class="info__list">
+          <li data-i18n="info.p1"></li>
+          <li data-i18n="info.p2"></li>
+          <li data-i18n="info.p3"></li>
+          <li data-i18n="info.p4"></li>
+          <li data-i18n="info.p5"></li>
+        </ul>
+        <button id="accInfoClose" class="btn btn--quiet info__close" type="button" data-i18n="info.close"></button>
+      </div>
+
+      <p class="tip"><svg class="tip__icon" aria-hidden="true"><use href="#i-share"/></svg><span data-i18n-html="tip_html"></span></p>
+
+      <section class="history" aria-labelledby="histHead">
+        <div class="history__head">
+          <h2 id="histHead" class="section-title" data-i18n="hist.title"></h2>
+          <button id="histClear" class="btn btn--quiet history__clear" type="button" data-i18n="hist.clear" hidden></button>
+        </div>
+        <ul id="histList" class="history__list"></ul>
+        <p id="histEmpty" class="history__empty" data-i18n="hist.empty"></p>
+      </section>
+
+      <footer class="foot">
+        <p data-i18n="foot.text"></p>
+      </footer>
     </div>
-
-    <p class="tip" data-i18n-html="tip_html"></p>
-
-    <section class="history" aria-labelledby="histHead">
-      <h2 id="histHead" class="section-title" data-i18n="hist.title"></h2>
-      <ul id="histList" class="history__list"></ul>
-      <p id="histEmpty" class="history__empty" data-i18n="hist.empty"></p>
-      <button id="histClear" class="btn btn--quiet history__clear" type="button" data-i18n="hist.clear" hidden></button>
-    </section>
-
-    <footer class="foot">
-      <p data-i18n="foot.text"></p>
-    </footer>
   </main>
 
   <!-- Settings -->
-  <main id="settings" class="view" hidden>
-    <header class="masthead">
-      <h1 id="setHead" class="wordmark" data-i18n="settings.title"></h1>
+  <main id="settings" class="view view--tabbed" hidden>
+    <header class="pagehead">
+      <h1 id="setHead" class="pagehead__title" data-i18n="settings.title"></h1>
     </header>
     <section class="settings" aria-labelledby="setHead">
       <h2 class="group-label" data-i18n="settings.groupLook"></h2>
       <div class="group-card">
+        <div class="setting setting--stack">
+          <span id="themeLabel" class="setting__label" data-i18n="settings.theme"></span>
+          <div id="themeSeg" class="seg seg--small" role="radiogroup" aria-labelledby="themeLabel">
+            <label class="seg__opt"><input type="radio" name="theme" value="auto"><span data-i18n="theme.autoShort"></span></label>
+            <label class="seg__opt"><input type="radio" name="theme" value="light"><span data-i18n="theme.light"></span></label>
+            <label class="seg__opt"><input type="radio" name="theme" value="dark"><span data-i18n="theme.dark"></span></label>
+          </div>
+        </div>
+        <div id="oledRow" class="setting">
+          <label for="oledChk" class="setting__label" data-i18n="settings.oled"></label>
+          <input id="oledChk" class="switch" type="checkbox" role="switch">
+          <span class="setting__hint" data-i18n="settings.oledHint"></span>
+        </div>
         <div class="setting">
-          <label for="langSel" class="setting__text"><span class="setting__label" data-i18n="settings.lang"></span></label>
+          <label for="langSel" class="setting__label" data-i18n="settings.lang"></label>
           <span class="setting__wrap">
             <select id="langSel" class="setting__select">
               <option value="auto"></option>
@@ -115,56 +161,33 @@
             </select>
           </span>
         </div>
-        <div class="setting">
-          <label for="themeSel" class="setting__text"><span class="setting__label" data-i18n="settings.theme"></span></label>
-          <span class="setting__wrap">
-            <select id="themeSel" class="setting__select">
-              <option value="auto" data-i18n="theme.auto"></option>
-              <option value="light" data-i18n="theme.light"></option>
-              <option value="dark" data-i18n="theme.dark"></option>
-            </select>
-          </span>
-        </div>
-        <div id="oledRow" class="setting">
-          <label for="oledChk" class="setting__text">
-            <span class="setting__label" data-i18n="settings.oled"></span>
-            <span class="setting__hint" data-i18n="settings.oledHint"></span>
-          </label>
-          <input id="oledChk" class="switch" type="checkbox" role="switch">
-        </div>
       </div>
 
       <h2 class="group-label" data-i18n="settings.groupCheck"></h2>
       <div class="group-card">
         <div class="setting">
-          <label for="storeSel" class="setting__text">
-            <span class="setting__label" data-i18n="settings.store"></span>
-            <span class="setting__hint" data-i18n="settings.storeHint"></span>
-          </label>
+          <label for="storeSel" class="setting__label" data-i18n="settings.store"></label>
           <span class="setting__wrap"><select id="storeSel" class="setting__select"></select></span>
+          <span class="setting__hint" data-i18n="settings.storeHint"></span>
         </div>
         <div class="setting">
-          <label for="shareSel" class="setting__text">
-            <span class="setting__label" data-i18n="settings.share"></span>
-            <span class="setting__hint" data-i18n="settings.shareHint"></span>
-          </label>
+          <label for="shareSel" class="setting__label" data-i18n="settings.share"></label>
           <span class="setting__wrap">
             <select id="shareSel" class="setting__select">
               <option value="ask" data-i18n="settings.shareAsk"></option>
               <option value="direct" data-i18n="settings.shareDirect"></option>
             </select>
           </span>
+          <span class="setting__hint" data-i18n="settings.shareHint"></span>
         </div>
       </div>
 
       <h2 class="group-label" data-i18n="settings.groupApp"></h2>
       <div class="group-card">
         <div class="setting">
-          <label for="updChk" class="setting__text">
-            <span class="setting__label" data-i18n="settings.updates"></span>
-            <span class="setting__hint" data-i18n="settings.updatesHint"></span>
-          </label>
+          <label for="updChk" class="setting__label" data-i18n="settings.updates"></label>
           <input id="updChk" class="switch" type="checkbox" role="switch">
+          <span class="setting__hint" data-i18n="settings.updatesHint"></span>
         </div>
       </div>
     </section>
@@ -173,8 +196,8 @@
       <h2 id="fbHead" class="group-label" data-i18n="feedback.title"></h2>
       <div class="group-card card-pad">
         <div class="stack">
-          <button id="fbFeature" class="btn btn--line" type="button" data-i18n="feedback.feature"></button>
-          <button id="fbBug" class="btn btn--line" type="button" data-i18n="feedback.bug"></button>
+          <button id="fbFeature" class="btn btn--tonal" type="button" data-i18n="feedback.feature"></button>
+          <button id="fbBug" class="btn btn--tonal" type="button" data-i18n="feedback.bug"></button>
         </div>
         <p class="card-hint" data-i18n="feedback.hint"></p>
       </div>
@@ -182,9 +205,13 @@
 
     <section aria-labelledby="abHead">
       <h2 id="abHead" class="group-label" data-i18n="about.title"></h2>
-      <div class="group-card card-pad">
-        <p id="ver" class="about__ver"></p>
-        <button id="abGithub" class="btn btn--quiet about__link" type="button" data-i18n="about.github"></button>
+      <div class="group-card about">
+        <svg class="about__icon" aria-hidden="true"><use href="#i-lens"/></svg>
+        <div class="about__text">
+          <p class="about__name">Rezi-Check</p>
+          <p id="ver" class="about__ver"></p>
+        </div>
+        <button id="abGithub" class="btn btn--outline" type="button" data-i18n="about.github"></button>
       </div>
     </section>
   </main>
@@ -194,12 +221,18 @@
     <h1 class="ask__title" data-i18n="ask.title"></h1>
     <p id="askLink" class="ask__link"></p>
     <button id="askQuick" class="choice" type="button">
-      <span class="choice__name" data-i18n="mode.quick"></span>
-      <span class="choice__hint" data-i18n="hint.quick"></span>
+      <span class="choice__icon" aria-hidden="true"><svg><use href="#i-bolt"/></svg></span>
+      <span class="choice__body">
+        <span class="choice__name" data-i18n="mode.quick"></span>
+        <span class="choice__hint" data-i18n="hint.quick"></span>
+      </span>
     </button>
     <button id="askDeep" class="choice" type="button">
-      <span class="choice__name" data-i18n="mode.deep"></span>
-      <span id="askDeepHint" class="choice__hint"></span>
+      <span class="choice__icon" aria-hidden="true"><svg><use href="#i-layers"/></svg></span>
+      <span class="choice__body">
+        <span class="choice__name" data-i18n="mode.deep"></span>
+        <span id="askDeepHint" class="choice__hint"></span>
+      </span>
     </button>
     <p class="ask__note" data-i18n="ask.note"></p>
     <button id="askCancel" class="btn btn--quiet" type="button" data-i18n="busy.cancel"></button>
@@ -208,22 +241,24 @@
   <!-- Check in progress -->
   <section id="busy" class="view busy" hidden aria-live="polite">
     <div class="scan" aria-hidden="true">
-      <span class="scan__stars">★★★★★</span>
+      <span class="scan__stars"><span>★</span><span>★</span><span>★</span><span>★</span><span>★</span></span>
       <svg class="scan__lens"><use href="#i-lens"/></svg>
     </div>
     <p class="busy__title" data-i18n="busy.title"></p>
     <p id="busyText" class="busy__text"></p>
-    <button id="cancel" class="btn btn--quiet" type="button" data-i18n="busy.cancel"></button>
+    <button id="cancel" class="btn btn--outline" type="button" data-i18n="busy.cancel"></button>
   </section>
 
   <!-- Result -->
   <main id="result" class="view" hidden>
     <nav class="topbar">
-      <button id="back" class="btn btn--quiet topbar__back" type="button"><span aria-hidden="true">‹</span> <span data-i18n="res.back"></span></button>
-      <button id="shareBtn" class="btn btn--quiet" type="button" data-i18n="res.share"></button>
+      <button id="back" class="icon-btn" type="button" data-i18n-aria="res.back"><svg aria-hidden="true"><use href="#i-back"/></svg></button>
+      <button id="shareBtn" class="btn btn--chip topbar__share" type="button"><svg aria-hidden="true"><use href="#i-share"/></svg><span data-i18n="res.share"></span></button>
     </nav>
     <article id="report" class="report"></article>
   </main>
+
+  <div id="scrim" class="scrim" aria-hidden="true"></div>
 
   <nav id="tabs" class="tabs" data-i18n-aria="tabs.aria">
     <button id="tabHome" class="tab" type="button"><svg class="tab__icon" aria-hidden="true"><use href="#i-lens"/></svg><span data-i18n="tab.check"></span></button>

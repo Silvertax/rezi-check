@@ -60,7 +60,7 @@ The result is an estimate based on patterns, not proof.
 
 - No server of its own, no tracking, no ads. The app only talks to Amazon – and, at most once a day, asks GitHub
   whether a new version is available. No personal data is sent; you can turn this off under **Settings → Check for updates**.
-- History and your Amazon sign-in (cookies) stay on your phone. “Sign out” deletes the cookies.
+- History and your Amazon sign-in (cookies) stay on your phone. “Sign out” deletes the cookies of the chosen Amazon store.
 - You enter your credentials directly on Amazon’s sign-in page. The app does not read them.
 
 ## Limitations
@@ -88,6 +88,7 @@ The result is an estimate based on patterns, not proof.
 - [ ] Automated tests in the repository
 - [x] Releases built and signed automatically by GitHub
 - [x] New design; theme choice (automatic, light, dark) and OLED mode (1.6)
+- [x] Fresh design with a grade seal and grade scale on every result (1.7)
 - [ ] More patterns for detecting fake reviews
 - [ ] Review checks for other online shops besides Amazon
 

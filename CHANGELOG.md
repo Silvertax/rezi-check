@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.7
+
+### What's new
+
+- **Fresh design:** the home screen opens with a blue band and the question “Genuine or bought?”, the link field and the depth choice sit in one card, and the navigation is a floating bar.
+- **Clearer results:** the grade stamp, the verdict and a grade scale from F to A that shows where the score lands now sit together in a coloured seal at the top. Findings show the deducted points as a badge.
+- **Settings:** the theme is now a switch (automatic, light, dark); choices are no longer cut off.
+- **Edge to edge:** the app now draws behind the status bar and navigation bar on every Android version.
+
+### Fixes
+
+- When the phone switches between light and dark (for example automatically in the evening), a running check is no longer interrupted.
+- “Sign out” now only signs you out of the chosen Amazon store; the others stay signed in.
+- Screen readers now read out the grade in the history.
+
 ## 1.6
 
 ### What's new
