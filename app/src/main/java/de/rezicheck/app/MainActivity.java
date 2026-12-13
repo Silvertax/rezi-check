@@ -102,6 +102,12 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private String resLang;
     private Resources langRes;
+    /* Look of the system bars: the page tells whether the area under the status bar is dark (blue band, dark theme) */
+    private boolean lookDark;
+    private boolean topDark;
+    private int nightMode;
+    /* Sizes of the system bars in CSS pixels, for the page (it draws underneath them) */
+    private volatile int insetTopCss, insetBottomCss;
 
     private Job job;
 
@@ -140,9 +146,12 @@ public class MainActivity extends Activity {
         extractJs = readAsset("extract.js");
         boolean dark = isDarkMode();
         boolean oled = dark && "on".equals(prefs.getString("p_oled", null));
+        topDark = dark;
+        nightMode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
 
         root = new FrameLayout(this);
         setContentView(root);
+        enableEdgeToEdge();
         setupInsets();
 
         // Amazon WebView (sits underneath the UI)
@@ -187,6 +196,7 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 uiReady = true;
+                js("RC.onInsets(" + insetTopCss + "," + insetBottomCss + ")");
             }
         });
         root.addView(ui, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -200,6 +210,17 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         handleIntent(intent);
+    }
+
+    /** The phone switched between light and dark (uiMode is handled here, so a running check keeps going). */
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        int night = newConfig.uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        if (night != nightMode) {
+            nightMode = night;
+            js("RC.onSystemTheme()");
+        }
     }
 
     @Override
@@ -229,19 +250,51 @@ public class MainActivity extends Activity {
         super.onBackPressed();
     }
 
-    /* ---------- System bars (edge-to-edge from Android 15) ---------- */
+    /* ---------- System bars: the app draws underneath them on every Android version ---------- */
+    @SuppressWarnings("deprecation")
+    private void enableEdgeToEdge() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+        } else {
+            View d = getWindow().getDecorView();
+            d.setSystemUiVisibility(d.getSystemUiVisibility() | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        }
+    }
+
+    /**
+     * The Amazon area gets plain padding. The UI page draws under the status and navigation bar and gets their
+     * sizes as CSS variables; with the keyboard open it ends above the keyboard instead.
+     */
     @SuppressWarnings("deprecation")
     private void setupInsets() {
         root.setOnApplyWindowInsetsListener((v, insets) -> {
-            int l, t, r, b;
+            int l, t, r, b, ime;
             if (Build.VERSION.SDK_INT >= 30) {
-                Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime() | WindowInsets.Type.displayCutout());
-                l = i.left; t = i.top; r = i.right; b = i.bottom;
+                Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                l = bars.left; t = bars.top; r = bars.right; b = bars.bottom;
+                ime = insets.getInsets(WindowInsets.Type.ime()).bottom;
             } else {
                 l = insets.getSystemWindowInsetLeft(); t = insets.getSystemWindowInsetTop();
-                r = insets.getSystemWindowInsetRight(); b = insets.getSystemWindowInsetBottom();
+                r = insets.getSystemWindowInsetRight(); b = insets.getStableInsetBottom();
+                int sb = insets.getSystemWindowInsetBottom();
+                ime = sb > b ? sb : 0;
             }
-            v.setPadding(l, t, r, b);
+            pane.setPadding(l, t, r, Math.max(b, ime));
+            if (ui != null) {
+                FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) ui.getLayoutParams();
+                if (lp.leftMargin != l || lp.rightMargin != r || lp.bottomMargin != ime) {
+                    lp.setMargins(l, 0, r, ime);
+                    ui.setLayoutParams(lp);
+                }
+            }
+            float dens = getResources().getDisplayMetrics().density;
+            int top = Math.round(t / dens), bottom = ime > 0 ? 0 : Math.round(b / dens);
+            if (top != insetTopCss || bottom != insetBottomCss) {
+                insetTopCss = top;
+                insetBottomCss = bottom;
+                if (uiReady) js("RC.onInsets(" + top + "," + bottom + ")");
+            }
             return Build.VERSION.SDK_INT >= 30 ? WindowInsets.CONSUMED : insets.consumeSystemWindowInsets();
         });
     }
@@ -249,28 +302,44 @@ public class MainActivity extends Activity {
     /* ---------- Look: light, dark or OLED black (the page sends the choice) ---------- */
     @SuppressWarnings("deprecation")
     private void applyLook(boolean dark, boolean oled) {
-        int bg = oled ? Color.BLACK : dark ? Color.parseColor("#101319") : Color.parseColor("#F3F5FA");
+        lookDark = dark;
+        int bg = oled ? Color.BLACK : dark ? Color.parseColor("#0E1117") : Color.parseColor("#EEF1F7");
         getWindow().getDecorView().setBackgroundColor(bg);
         root.setBackgroundColor(bg);
         pane.setBackgroundColor(bg);
         if (ui != null) ui.setBackgroundColor(bg);
-        paneBar.setBackgroundColor(oled ? Color.BLACK : dark ? Color.parseColor("#1A1E27") : Color.WHITE);
-        paneText.setTextColor(dark ? Color.parseColor("#E7ECF6") : Color.parseColor("#16233F"));
+        paneBar.setBackgroundColor(oled ? Color.BLACK : dark ? Color.parseColor("#171B24") : Color.WHITE);
+        paneText.setTextColor(dark ? Color.parseColor("#E9EDF6") : Color.parseColor("#101A39"));
+        if (Build.VERSION.SDK_INT < 35) {
+            getWindow().setStatusBarColor(Color.TRANSPARENT);
+            // Android 8.0 cannot show dark navigation icons: in the light theme a dark, see-through bar keeps its white icons visible
+            getWindow().setNavigationBarColor(!dark && Build.VERSION.SDK_INT < 27 ? Color.parseColor("#99000000") : Color.TRANSPARENT);
+        }
+        applyBars();
+    }
+
+    /** Status bar icons: light over the blue band or a dark page, dark otherwise; while Amazon is shown, by theme. */
+    @SuppressWarnings("deprecation")
+    private void applyBars() {
+        boolean amazonShown = pane.getVisibility() == View.VISIBLE && ui.getVisibility() != View.VISIBLE;
+        boolean lightStatus = !(amazonShown ? lookDark : topDark);   // true = dark icons
+        boolean lightNav = !lookDark;
         if (Build.VERSION.SDK_INT >= 30) {
             WindowInsetsController c = getWindow().getInsetsController();
             if (c != null) {
-                int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-                c.setSystemBarsAppearance(dark ? 0 : mask, mask);
+                c.setSystemBarsAppearance(lightStatus ? WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS : 0,
+                        WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS);
+                c.setSystemBarsAppearance(lightNav ? WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS : 0,
+                        WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
             }
         } else {
-            int flags = getWindow().getDecorView().getSystemUiVisibility();
-            int light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-            flags = dark ? flags & ~light : flags | light;
-            getWindow().getDecorView().setSystemUiVisibility(flags);
-        }
-        if (Build.VERSION.SDK_INT < 35) {
-            getWindow().setStatusBarColor(bg);
-            getWindow().setNavigationBarColor(bg);
+            View d = getWindow().getDecorView();
+            int flags = d.getSystemUiVisibility();
+            flags = lightStatus ? flags | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR : flags & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if (Build.VERSION.SDK_INT >= 27) {
+                flags = lightNav ? flags | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : flags & ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            }
+            d.setSystemUiVisibility(flags);
         }
     }
 
@@ -681,11 +750,13 @@ public class MainActivity extends Activity {
         pane.setVisibility(View.VISIBLE);
         ui.setVisibility(View.INVISIBLE);
         pane.bringToFront();
+        applyBars();
     }
 
     private void hidePane() {
         ui.setVisibility(View.VISIBLE);
         ui.bringToFront();
+        applyBars();
     }
 
     private void openLogin(String store) {
@@ -731,6 +802,36 @@ public class MainActivity extends Activity {
 
     private void notifyLogin() {
         js("RC.onLoginState()");
+    }
+
+    /**
+     * Signs out of one Amazon store only: its cookies are expired, the other stores keep theirs.
+     * If a sign-in cookie survives (e.g. set for another path), all cookies are removed as before.
+     */
+    private void signOut(String store) {
+        final String st = cleanStore(store);
+        final String url = "https://www." + st;
+        final CookieManager cm = CookieManager.getInstance();
+        String all = cm.getCookie(url);
+        if (all != null) {
+            for (String part : all.split(";")) {
+                String name = part.trim();
+                int eq = name.indexOf('=');
+                if (eq >= 0) name = name.substring(0, eq).trim();
+                if (name.isEmpty()) continue;
+                String gone = name + "=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Path=/";
+                cm.setCookie(url, gone);                          // cookie only for www.<store>
+                cm.setCookie(url, gone + "; Domain=." + st);      // cookie for the whole store
+            }
+        }
+        cm.flush();
+        h.postDelayed(() -> {
+            if (isLoggedIn(url)) {
+                cm.removeAllCookies(ok -> { cm.flush(); notifyLogin(); });
+            } else {
+                notifyLogin();
+            }
+        }, 300);
     }
 
     private boolean isLoggedIn(String origin) {
@@ -842,17 +943,14 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void checkUpdate() { new Thread(MainActivity.this::fetchLatestRelease).start(); }
         @JavascriptInterface public void cancel() { h.post(() -> cancelJob(false)); }
         @JavascriptInterface public void loginTo(String store) { h.post(() -> openLogin(store)); }
-        @JavascriptInterface public void logout() {
-            h.post(() -> CookieManager.getInstance().removeAllCookies(ok -> {
-                CookieManager.getInstance().flush();
-                notifyLogin();
-            }));
-        }
+        @JavascriptInterface public void logout(String store) { h.post(() -> signOut(store)); }
         @JavascriptInterface public boolean loggedInFor(String store) { return isLoggedIn("https://www." + cleanStore(store)); }
         @JavascriptInterface public String getSystemLocale() { return systemLocale(); }
         @JavascriptInterface public boolean isDark() { return isDarkMode(); }
         @JavascriptInterface public boolean isSystemDark() { return MainActivity.this.isSystemDark(); }
         @JavascriptInterface public void applyTheme(boolean dark, boolean oled) { h.post(() -> applyLook(dark, oled)); }
+        @JavascriptInterface public void setTopDark(boolean dark) { h.post(() -> { topDark = dark; applyBars(); }); }
+        @JavascriptInterface public String getInsets() { return "{\"top\":" + insetTopCss + ",\"bottom\":" + insetBottomCss + "}"; }
         @JavascriptInterface public String appVersion() { return BuildConfig.VERSION_NAME; }
         @JavascriptInterface public void setCanGoBack(boolean b) { uiCanGoBack = b; }
         @JavascriptInterface public String getPendingUrl() {

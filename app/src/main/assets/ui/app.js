@@ -10,7 +10,7 @@
   var ISSUES_URL = REPO_URL + '/issues';
   var state = {
     view: 'home', mode: 'quick', result: null, raw: null, diag: null, url: '', history: [],
-    loggedIn: false, langPref: 'auto', store: 'amazon.de', lastError: null, lastCode: '', lastDetail: '', update: null
+    loggedIn: false, langPref: 'auto', store: 'amazon.de', lastError: null, lastCode: '', lastDetail: '', update: null, insetTop: 0
   };
 
   /* Amazon stores you can sign in to for “Thorough” */
@@ -102,7 +102,30 @@
     $('result').hidden = view !== 'result';
     call('setCanGoBack', view !== 'home');
     window.scrollTo(0, 0);
+    updateTop();
   }
+
+  /* ---------- System bars: the page draws underneath them ----------
+     The app passes their sizes as --inset-top / --inset-bottom. On Home the blue band sits under the status bar
+     (light icons); once it has scrolled away, and on every other screen, a strip in the page colour covers it. */
+  var topDark = null;
+  function updateTop() {
+    var hero = document.querySelector('.hero');
+    var overHero = state.view === 'home' && !!hero && window.scrollY < hero.offsetHeight - state.insetTop - 8;
+    $('scrim').classList.toggle('scrim--on', !overHero);
+    var dark = overHero || document.documentElement.classList.contains('dark');
+    if (dark !== topDark) { topDark = dark; call('setTopDark', dark); }
+  }
+  function setInsets(top, bottom) {
+    top = Math.max(0, Number(top) || 0); bottom = Math.max(0, Number(bottom) || 0);
+    var st = document.documentElement.style;
+    st.setProperty('--inset-top', top + 'px');
+    st.setProperty('--inset-bottom', bottom + 'px');
+    state.insetTop = top;
+    updateTop();
+  }
+  RC.onInsets = setInsets;
+  window.addEventListener('scroll', function () { updateTop(); }, { passive: true });
 
   function setError(err) {
     state.lastError = err || null;
@@ -128,7 +151,8 @@
 
   function renderAccount() {
     state.loggedIn = !!call('loggedInFor', state.store);
-    $('accText').textContent = t(state.loggedIn ? 'acc.on' : 'acc.off', { store: storeName(state.store) });
+    $('accStore').textContent = storeName(state.store);
+    $('accText').textContent = t(state.loggedIn ? 'acc.onShort' : 'acc.offShort');
     $('accBtn').textContent = t(state.loggedIn ? 'acc.signOut' : 'acc.signIn');
     document.querySelector('.account').classList.toggle('account--on', state.loggedIn);
     updateMode();
@@ -146,9 +170,10 @@
     $('histClear').hidden = h.length === 0;
     list.innerHTML = h.map(function (e, i) {
       return '<li><button class="history__item" type="button" data-i="' + i + '">' +
-        '<span class="mini" style="color:' + gradeColor(e.grade) + '" aria-label="' + esc(t('res.gradeAria', { g: e.grade })) + '">' + esc(e.grade) + '</span>' +
-        '<span class="history__title">' + esc(e.title || e.url) + '</span>' +
-        '<span class="history__date">' + esc(I.formatDate(e.when)) + '</span></button></li>';
+        '<span class="mini" style="--grade:' + gradeColor(e.grade) + '" role="img" aria-label="' + esc(t('res.gradeAria', { g: e.grade })) + '"><span aria-hidden="true">' + esc(e.grade) + '</span></span>' +
+        '<span class="history__text"><span class="history__title">' + esc(e.title || e.url) + '</span>' +
+        '<span class="history__date">' + esc(I.formatDate(e.when)) + '</span></span>' +
+        '<svg class="history__chev" aria-hidden="true"><use href="#i-chev"/></svg></button></li>';
     }).join('');
     Array.prototype.forEach.call(list.querySelectorAll('.history__item'), function (b) {
       b.addEventListener('click', function () {
@@ -393,19 +418,32 @@
     var confLevel = v2 ? t('conf.' + res.confidence) : res.confidence;
     var confText = v2 ? t(res.confMsg.k, res.confMsg.p) : res.confidenceText;
 
+    var baseLabel = isV2(res) ? t('grade.' + gradeKey(g) + '.label') : String(res.label || '').replace(/\s*\([^)]*\)\s*$/, '');
     var h = '';
-    h += '<header class="report__head">' +
+    // The seal: product, stamp, verdict and where the score sits on the grade scale
+    h += '<section class="seal">' +
+      '<header class="report__head">' +
       (p.brand ? '<p class="report__brand">' + esc(p.brand) + '</p>' : '') +
       '<h1 class="report__title">' + esc(p.title || t('res.unknown')) + '</h1>' +
       (p.avg != null || p.total != null ? '<p class="report__rating"><span class="stars" aria-hidden="true">' + stars(p.avg) + '</span> ' +
         esc(t('res.rating', { avg: p.avg, total: p.total })) + '</p>' : '') +
-      '</header>';
-    h += '<div class="stamp" style="--grade:' + gradeColor(g) + '" role="img" aria-label="' + esc(t('res.gradeAria', { g: g })) + '">' + stampSvg(g, res.when, res.preliminary) + '</div>';
-    h += '<section class="verdict" style="--grade:' + gradeColor(g) + '">' +
-      '<p class="verdict__label">' + esc(labelOf(res)) + '</p>' +
-      '<p class="verdict__text">' + esc(verdict) + '</p>' +
-      '<p class="verdict__conf">' + (g !== '?' ? esc(t('res.points', { score: res.score })) : '') +
-      esc(t('res.conf', { level: confLevel, text: confText })) + '</p></section>';
+      '</header>' +
+      '<div class="verdict">' +
+      '<div class="stamp" role="img" aria-label="' + esc(t('res.gradeAria', { g: g })) + '">' + stampSvg(g, res.when, res.preliminary) + '</div>' +
+      '<div class="verdict__body"><p class="verdict__label">' + esc(baseLabel) + '</p>' +
+      (res.preliminary ? '<p class="verdict__tag">' + esc(t('res.prelimTag')) + '</p>' : '') +
+      '<p class="verdict__text">' + esc(verdict) + '</p></div></div>';
+    if (g !== '?') {
+      var bands = ['F', 'D', 'C', 'B', 'A'];
+      var pin = Math.max(2, Math.min(98, res.score));
+      h += '<div class="scale" aria-hidden="true"><div class="scale__bar">' +
+        bands.map(function (b) { return '<span class="' + (b === g ? 'is-on' : '') + '" style="background:' + gradeColor(b) + '"></span>'; }).join('') +
+        '<span class="scale__pin" style="left:' + pin + '%"></span></div>' +
+        '<div class="scale__legend">' + bands.map(function (b) { return '<span class="' + (b === g ? 'is-on' : '') + '">' + b + '</span>'; }).join('') + '</div></div>' +
+        '<p class="scale__meta"><span>' + t('res.score_html', { score: res.score }) + '</span><span>' + esc(t('res.checkedN', { n: res.reviewCount || 0 })) + '</span></p>';
+    }
+    h += '</section>';
+    h += '<p class="conf">' + esc(t('res.conf', { level: confLevel, text: confText })) + '</p>';
 
     if (res.notes && res.notes.length) {
       h += '<ul class="notes">' + res.notes.map(function (n) {
@@ -413,7 +451,8 @@
       }).join('') + '</ul>';
     }
 
-    h += '<section class="block"><h2 class="block__title">' + esc(t('res.findings')) + '</h2>' +
+    h += '<section class="block"><h2 class="block__title">' + esc(t('res.findings')) +
+      (issues.length ? ' <span class="block__count">' + issues.length + '</span>' : '') + '</h2>' +
       (issues.length ? issues.map(findingHtml).join('') : '<p class="finding__text" style="margin:0 0 10px">' + esc(t('res.none')) + '</p>') +
       '</section>';
     var calm = infos.concat(oks);
@@ -443,7 +482,8 @@
         var meta = [I.formatDate(c.date)];
         meta.push(c.verified ? t('ex.verified') : t('ex.unverified'));
         if (c.helpful) meta.push(t('voice.helpful', { n: c.helpful }));
-        return '<div class="voice"><p class="voice__head"><span class="stars" aria-label="' + esc(t('stars.aria', { n: c.stars })) + '">' + stars(c.stars) + '</span>' + esc(c.title) + '</p>' +
+        return '<div class="voice"><span class="voice__stars" role="img" aria-label="' + esc(t('stars.aria', { n: c.stars })) + '">' + stars(c.stars) + '</span>' +
+          '<p class="voice__head">' + esc(c.title) + '</p>' +
           '<p class="voice__quote">' + esc(c.quote) + '</p><p class="voice__meta">' + esc(meta.filter(Boolean).join(', ')) + '</p></div>';
       }).join('');
     } else {
@@ -523,11 +563,16 @@
     $('oledChk').disabled = !dark;
     $('oledRow').classList.toggle('setting--off', !dark);
     call('applyTheme', dark, dark && oledOn());
+    topDark = null;
+    updateTop();
   }
+  RC.onSystemTheme = function () { applyTheme(); };
 
   /* ---------- Start ---------- */
   function init() {
-    $('themeSel').value = themePref();
+    try { var ins = JSON.parse(call('getInsets') || 'null'); if (ins) setInsets(ins.top, ins.bottom); } catch (e) { /* no insets */ }
+    var themeRadio = document.querySelector('input[name="theme"][value="' + themePref() + '"]');
+    if (themeRadio) themeRadio.checked = true;
     $('oledChk').checked = oledOn();
     applyTheme();
 
@@ -554,7 +599,7 @@
     });
     $('cancel').addEventListener('click', function () { call('cancel'); show('home'); });
     $('accBtn').addEventListener('click', function () {
-      if (state.loggedIn) { call('logout'); } else { call('loginTo', state.store); }
+      if (state.loggedIn) { call('logout', state.store); } else { call('loginTo', state.store); }
     });
     function toggleInfo(open) {
       $('accInfo').hidden = !open;
@@ -578,7 +623,9 @@
 
     $('tabHome').addEventListener('click', function () { show('home'); });
     $('tabSettings').addEventListener('click', function () { show('settings'); });
-    $('themeSel').addEventListener('change', function () { call('setPref', 'theme', $('themeSel').value); applyTheme(); });
+    Array.prototype.forEach.call(document.querySelectorAll('input[name="theme"]'), function (r) {
+      r.addEventListener('change', function () { call('setPref', 'theme', r.value); applyTheme(); });
+    });
     $('oledChk').addEventListener('change', function () { call('setPref', 'oled', $('oledChk').checked ? 'on' : 'off'); applyTheme(); });
     $('shareSel').value = call('getPref', 'share') === 'direct' ? 'direct' : 'ask';
     $('shareSel').addEventListener('change', function () { call('setPref', 'share', $('shareSel').value); });
