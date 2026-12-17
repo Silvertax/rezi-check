@@ -15,4 +15,8 @@
     <string name="phase_recent">Loading newest reviews</string>
     <string name="label_critical">Critical reviews</string>
     <string name="label_recent">Newest reviews</string>
+    <string name="progress_open_ae">Opening AliExpress …</string>
+    <string name="phase_reviews_ae">Loading reviews</string>
+    <string name="phase_item_ae">Reading product page</string>
+    <string name="pane_captcha_ae">AliExpress wants to check that you are human. Please solve the challenge (usually a slider) – the check continues automatically afterwards.</string>
 </resources>

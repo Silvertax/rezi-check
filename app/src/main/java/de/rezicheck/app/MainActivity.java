@@ -45,6 +45,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -81,6 +82,11 @@ public class MainActivity extends Activity {
     private static final Pattern ASIN_IN_URL =
             Pattern.compile("/(?:dp|gp/product|gp/aw/d|product-reviews)/([A-Z0-9]{10})", Pattern.CASE_INSENSITIVE);
     private static final Pattern LOGIN_COOKIE = Pattern.compile("(?:^|;\\s*)(?:sess-)?at-[a-z]+=");
+    /* AliExpress: product pages, short links from the app (a.aliexpress.com/_…, s.click.aliexpress.com/e/_…) */
+    private static final Pattern AE_HOST = Pattern.compile("(.+\\.)?aliexpress\\.(com|us|ru)");
+    private static final Pattern AE_REDIRECT_HOST = Pattern.compile("(a|s\\.click|click|star|sale|m\\.click)\\.aliexpress\\.(com|us|ru)");
+    private static final Pattern AE_ID = Pattern.compile(
+            "/(?:item|i)/(\\d{6,})\\.html|[?&](?:productId|itemId|item_id)=(\\d{6,})", Pattern.CASE_INSENSITIVE);
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Random rnd = new Random();
@@ -93,7 +99,7 @@ public class MainActivity extends Activity {
     private LinearLayout paneBar;    // bar above the Amazon area
     private Button paneButton;
 
-    private String extractJs;
+    private String extractJs, extractAeJs;
     private String desktopUa;
     private boolean uiReady;
     private volatile String pendingUrl;
@@ -116,13 +122,20 @@ public class MainActivity extends Activity {
         final String name, url, label;
         final JSONObject opts;
         final long timeoutMs;
+        /** required: without this page there is no result. soft: skipped instead of asking the user. ae: AliExpress script. */
+        final boolean required, soft, ae;
         Phase(String name, String url, String label, JSONObject opts, long timeoutMs) {
+            this(name, url, label, opts, timeoutMs, "product".equals(name), false, false);
+        }
+        Phase(String name, String url, String label, JSONObject opts, long timeoutMs, boolean required, boolean soft, boolean ae) {
             this.name = name; this.url = url; this.label = label; this.opts = opts; this.timeoutMs = timeoutMs;
+            this.required = required; this.soft = soft; this.ae = ae;
         }
     }
 
     private static final class Job {
         String url, mode;
+        boolean ae;
         final List<Phase> phases = new ArrayList<>();
         int idx = -1;
         final JSONObject results = new JSONObject();
@@ -144,6 +157,7 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences("rezicheck", MODE_PRIVATE);
         extractJs = readAsset("extract.js");
+        extractAeJs = readAsset("extract-aliexpress.js");
         boolean dark = isDarkMode();
         boolean oled = dark && "on".equals(prefs.getString("p_oled", null));
         topDark = dark;
@@ -420,10 +434,10 @@ public class MainActivity extends Activity {
                 if (!request.isForMainFrame() || job == null || job.finished || job.awaitingUser) return;
                 Phase ph = job.current();
                 String msg = String.valueOf(error.getDescription());
-                if (ph != null && "product".equals(ph.name)) {
+                if (ph != null && ph.required) {
                     fail("load_failed", msg);
                 } else {
-                    job.errors.put("reviews_load_failed");
+                    if (ph != null && ph.ae) putFlag("item", "load_failed"); else job.errors.put("reviews_load_failed");
                     nextPhase();
                 }
             }
@@ -440,7 +454,7 @@ public class MainActivity extends Activity {
         job.injected = true;
         job.tInject = System.currentTimeMillis();
         final int token = ++job.pollToken;
-        String code = "window.__RC_OPTS=" + ph.opts.toString() + ";\n" + extractJs;
+        String code = "window.__RC_OPTS=" + ph.opts.toString() + ";\n" + (ph.ae ? extractAeJs : extractJs);
         worker.evaluateJavascript(code, null);
         h.postDelayed(() -> poll(token), 300);
     }
@@ -481,8 +495,13 @@ public class MainActivity extends Activity {
         worker.getSettings().setBlockNetworkImage(true);
         worker.getSettings().setUseWideViewPort(true);
         hidePane();
-        progress(s(R.string.progress_open));
         final String in = url == null ? "" : url.trim();
+        j.ae = isAliExpress(in);
+        progress(s(j.ae ? R.string.progress_open_ae : R.string.progress_open));
+        if (j.ae) {
+            startAliExpress(j, in);
+            return;
+        }
         if (isShortLink(in)) {
             // Shared links are short links (amzn.eu/…): resolve them first, then load the product page directly
             new Thread(() -> {
@@ -503,6 +522,170 @@ public class MainActivity extends Activity {
     private void beginJob(Job j, String url) {
         j.url = normalizeUrl(url);
         j.phases.add(new Phase("product", j.url, s(R.string.phase_product), opts("product", 0, 0, ""), 60000));
+        nextPhase();
+    }
+
+    /* ---------- AliExpress ---------- */
+    private static boolean isAliExpress(String url) {
+        try {
+            String host = Uri.parse(url).getHost();
+            return host != null && AE_HOST.matcher(host.toLowerCase(Locale.ROOT)).matches();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** The product id in an AliExpress link, also inside a redirect parameter. Null if there is none. */
+    static String aliExpressId(String url) {
+        String s = url == null ? "" : url;
+        for (int i = 0; i < 3; i++) {
+            Matcher m = AE_ID.matcher(s);
+            if (m.find()) return m.group(1) != null ? m.group(1) : m.group(2);
+            try {
+                String d = URLDecoder.decode(s, "UTF-8");
+                if (d.equals(s)) break;
+                s = d;
+            } catch (Exception e) {
+                break;
+            }
+        }
+        return null;
+    }
+
+    private void startAliExpress(Job j, String in) {
+        String id = aliExpressId(in);
+        if (id != null) { beginAliExpress(j, id, true); return; }
+        // A short link from the app: follow its redirects to the product id without loading any page
+        new Thread(() -> {
+            long t0 = System.currentTimeMillis();
+            String found = resolveAliExpressId(in);
+            long ms = System.currentTimeMillis() - t0;
+            h.post(() -> {
+                if (job != j || j.finished) return;
+                j.resolveMs = ms;
+                if (found != null) {
+                    beginAliExpress(j, found, true);
+                } else {
+                    // Last resort: open the link in the WebView and read the id from the product page
+                    j.url = in;
+                    j.phases.add(new Phase("item", in, s(R.string.phase_item_ae), aeOpts("item", null, null, null), 45000, true, false, true));
+                    nextPhase();
+                }
+            });
+        }).start();
+    }
+
+    /** Reviews first (the result), then the product page for its name (optional). */
+    private void beginAliExpress(Job j, String id, boolean withItem) {
+        j.url = "https://www.aliexpress.com/item/" + id + ".html";
+        j.phases.add(aeReviewsPhase(j, id, null, null));
+        if (withItem) {
+            j.phases.add(new Phase("item", j.url, s(R.string.phase_item_ae), aeOpts("item", id, null, null), 25000, false, true, true));
+        }
+        nextPhase();
+    }
+
+    private Phase aeReviewsPhase(Job j, String id, String title, String shop) {
+        boolean deep = "deep".equals(j.mode);
+        JSONObject o = aeOpts("product", id, title, shop);
+        try { o.put("maxPages", deep ? 6 : 2); } catch (Exception ignored) { }
+        String url = "https://feedback.aliexpress.com/pc/searchEvaluation.do?productId=" + id
+                + "&lang=" + o.optString("aeLang") + "&country=" + o.optString("country")
+                + "&page=1&pageSize=50&filter=all&sort=complex_default";
+        return new Phase("product", url, s(R.string.phase_reviews_ae), o, deep ? 120000 : 60000, true, false, true);
+    }
+
+    private JSONObject aeOpts(String phase, String id, String title, String shop) {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("store", "aliexpress");
+            o.put("phase", phase);
+            o.put("lang", lang());
+            o.put("aeLang", "de".equals(lang()) ? "de_DE" : "en_US");
+            String c = Locale.getDefault().getCountry();
+            o.put("country", c != null && c.matches("[A-Za-z]{2}") ? c.toUpperCase(Locale.ROOT) : "DE");
+            if (id != null) o.put("productId", id);
+            if (title != null && !title.isEmpty()) o.put("title", title);
+            if (shop != null && !shop.isEmpty()) o.put("shop", shop);
+        } catch (Exception ignored) { }
+        return o;
+    }
+
+    /** Follows the redirects of an AliExpress short link (only AliExpress hosts, https) until the product id shows up. */
+    private String resolveAliExpressId(String url) {
+        String cur = url;
+        try {
+            for (int i = 0; i < 8; i++) {
+                String id = aliExpressId(cur);
+                if (id != null) return id;
+                Uri u = Uri.parse(cur);
+                String host = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.ROOT);
+                if (!"https".equals(u.getScheme()) || !AE_HOST.matcher(host).matches()) return null;
+                HttpURLConnection c = (HttpURLConnection) new URL(cur).openConnection();
+                try {
+                    c.setInstanceFollowRedirects(false);
+                    c.setConnectTimeout(6000);
+                    c.setReadTimeout(6000);
+                    c.setRequestMethod("GET");
+                    c.setRequestProperty("User-Agent", desktopUa);
+                    int code = c.getResponseCode();
+                    String loc = c.getHeaderField("Location");
+                    if (code >= 300 && code < 400 && loc != null) {
+                        cur = new URL(new URL(cur), loc).toString();
+                        continue;
+                    }
+                    // Some short links forward with a small page instead of a redirect: look for the product address in it
+                    if (code == 200 && AE_REDIRECT_HOST.matcher(host).matches()) {
+                        InputStream in = c.getInputStream();
+                        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                        byte[] buf = new byte[8192];
+                        int n;
+                        while ((n = in.read(buf)) > 0 && bo.size() < 200000) bo.write(buf, 0, n);
+                        String html = bo.toString("UTF-8");
+                        Matcher m = Pattern.compile("https?:(?:\\\\?/){2}(?:[a-z]+\\.)?aliexpress\\.(?:com|us|ru)(?:\\\\?/)(?:item|i)(?:\\\\?/)(\\d{6,})\\.html").matcher(html);
+                        if (m.find()) return m.group(1);
+                    }
+                    return null;
+                } finally {
+                    c.disconnect();
+                }
+            }
+        } catch (Exception ignored) {
+            /* fall back to the WebView */
+        }
+        return null;
+    }
+
+    private void putFlag(String key, String value) {
+        if (job == null) return;
+        try { job.flags.put(key, value); } catch (Exception ignored) { }
+    }
+
+    private void onAliExpressResult(Phase ph, JSONObject r, JSONObject blocks) {
+        try {
+            if ("item".equals(ph.name)) {
+                JSONObject p = r.optJSONObject("product");
+                String pid = p != null ? p.optString("productId", "") : "";
+                if (r.has("error") || !r.optBoolean("ok") || pid.isEmpty()) {
+                    if (ph.required) { fail(r.has("error") ? "script" : "not_product", r.optString("error", "")); return; }
+                    putFlag("item", r.has("error") ? "script" : "unreadable");
+                } else {
+                    job.results.put("item", r);
+                    if (ph.required) {
+                        // Opened via the short link: now the reviews of the product found
+                        job.url = "https://www.aliexpress.com/item/" + pid + ".html";
+                        job.phases.add(aeReviewsPhase(job, pid, p.optString("title", ""), p.optString("shop", "")));
+                    }
+                }
+            } else {
+                if (r.has("error")) { fail("script", r.optString("error")); return; }
+                if (blocks.optBoolean("notProduct") || !r.optBoolean("ok")) { fail("not_product", ""); return; }
+                job.results.put("product", r);
+                if (blocks.optBoolean("limited")) job.flags.put("limited", true);
+            }
+        } catch (Exception e) {
+            job.errors.put(String.valueOf(e.getMessage()));
+        }
         nextPhase();
     }
 
@@ -576,10 +759,10 @@ public class MainActivity extends Activity {
             if (job != j || j.finished || j.idx != idx) return;
             if (j.awaitingUser) { scheduleTimeout(j, idx, 15000); return; }   // user is solving something
             Phase ph = j.current();
-            if (ph != null && "product".equals(ph.name)) {
+            if (ph != null && ph.required) {
                 fail("timeout", "timeout");
             } else {
-                j.errors.put("reviews_timeout");
+                if (ph != null && ph.ae) putFlag("item", "timeout"); else j.errors.put("reviews_timeout");
                 nextPhase();
             }
         }, ms);
@@ -600,14 +783,21 @@ public class MainActivity extends Activity {
             r.put("timing", tm);
         } catch (Exception ignored) { }
 
+        if (blocks.optBoolean("captcha") && ph.soft) {
+            // Only the product name was missing: not worth asking the user to solve a check
+            putFlag(ph.name, "blocked");
+            nextPhase();
+            return;
+        }
         if (blocks.optBoolean("captcha") || ("product".equals(ph.name) && blocks.optBoolean("signin"))) {
             job.interactions++;
             if (job.interactions > 4) { fail(blocks.optBoolean("captcha") ? "captcha" : "signin", ""); return; }
-            askUser(s(blocks.optBoolean("captcha") ? R.string.pane_captcha : R.string.pane_signin));
+            askUser(s(blocks.optBoolean("captcha") ? (ph.ae ? R.string.pane_captcha_ae : R.string.pane_captcha) : R.string.pane_signin));
             job.injected = false;   // after solving, the next page load is read again
             return;
         }
         if (job.awaitingUser) { job.awaitingUser = false; hidePane(); }
+        if (ph.ae) { onAliExpressResult(ph, r, blocks); return; }
 
         try {
             if ("product".equals(ph.name)) {
