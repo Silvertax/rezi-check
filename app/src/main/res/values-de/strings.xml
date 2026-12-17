@@ -14,4 +14,8 @@
     <string name="phase_recent">Lade neueste Rezensionen</string>
     <string name="label_critical">Kritische Rezensionen</string>
     <string name="label_recent">Neueste Rezensionen</string>
+    <string name="progress_open_ae">Öffne AliExpress …</string>
+    <string name="phase_reviews_ae">Lade Bewertungen</string>
+    <string name="phase_item_ae">Lese Produktseite</string>
+    <string name="pane_captcha_ae">AliExpress möchte prüfen, ob du ein Mensch bist. Bitte löse die Abfrage (meist ein Schieberegler) – danach geht es automatisch weiter.</string>
 </resources>

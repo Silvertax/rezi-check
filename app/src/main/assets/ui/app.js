@@ -39,6 +39,12 @@
   function gradeColor(g) { return 'var(' + (GRADE_VAR[g] || '--g-na') + ')'; }
   function gradeKey(g) { return GRADE_VAR[g] ? g : 'none'; }
   function storeName(s) { return 'Amazon.' + String(s || '').replace(/^amazon\./, ''); }
+  /* Which shop a link belongs to: 'aliexpress' or 'amazon' */
+  var AE_HOST = /(^|\.)aliexpress\.(com|us|ru)$/;
+  function storeOf(url) {
+    try { return AE_HOST.test(new URL(url).hostname.toLowerCase()) ? 'aliexpress' : 'amazon'; } catch (e) { return 'amazon'; }
+  }
+  function storeLabel(url) { return storeOf(url) === 'aliexpress' ? 'AliExpress' : 'Amazon'; }
 
   function systemLocale() { return call('getSystemLocale') || navigator.language || 'de-DE'; }
   function systemLang() { return /^de\b/i.test(systemLocale()) ? 'de' : 'en'; }
@@ -54,7 +60,7 @@
     var m = text.match(/https?:\/\/[^\s"'<>]+/i);
     var url = m ? m[0] : null;
     if (!url) {
-      var bare = text.match(/(?:^|\s)((?:www\.)?(?:amazon\.[a-z.]{2,6}|amzn\.(?:eu|to|com)|a\.co)\/[^\s"'<>]+)/i);
+      var bare = text.match(/(?:^|\s)((?:www\.)?(?:amazon\.[a-z.]{2,6}|amzn\.(?:eu|to|com)|a\.co|(?:[a-z]{1,8}\.)*aliexpress\.(?:com|us|ru))\/[^\s"'<>]+)/i);
       if (bare) url = 'https://' + bare[1];
     }
     if (!url) {
@@ -65,7 +71,7 @@
     try {
       var u = new URL(url);
       var host = u.hostname.toLowerCase();
-      if (/(^|\.)amazon\.[a-z.]{2,6}$/.test(host) || /^(amzn\.(eu|to|com|asia)|a\.co)$/.test(host)) return u.href;
+      if (/(^|\.)amazon\.[a-z.]{2,6}$/.test(host) || /^(amzn\.(eu|to|com|asia)|a\.co)$/.test(host) || AE_HOST.test(host)) return u.href;
     } catch (e) { /* not a valid link */ }
     return null;
   }
@@ -132,7 +138,8 @@
     var box = $('error');
     if (!err) { box.hidden = true; box.innerHTML = ''; return; }
     var actions = err.actions || [];
-    box.innerHTML = '<p class="alert__title">' + esc(t(err.title)) + '</p><p class="alert__text">' + esc(err.text ? t(err.text) : err.raw || '') + '</p>' +
+    var ep = err.params || {};
+    box.innerHTML = '<p class="alert__title">' + esc(t(err.title, ep)) + '</p><p class="alert__text">' + esc(err.text ? t(err.text, ep) : err.raw || '') + '</p>' +
       (actions.length ? '<div class="alert__actions">' + actions.map(function (a, i) {
         return '<button class="btn btn--quiet" type="button" data-i="' + i + '">' + esc(t(a.label)) + '</button>';
       }).join('') + '</div>' : '');
@@ -185,9 +192,10 @@
     });
   }
   function remember(res, url) {
-    var key = res.product.asin || url;
-    state.history = state.history.filter(function (e) { return (e.asin || e.url) !== key; });
-    state.history.unshift({ when: res.when, grade: res.grade, title: res.product.title, url: url, asin: res.product.asin, result: res });
+    var key = res.product.asin || res.product.id || url;
+    state.history = state.history.filter(function (e) { return (e.asin || e.pid || e.url) !== key; });
+    state.history.unshift({ when: res.when, grade: res.grade, title: res.product.title || productName(res.product), url: url,
+      asin: res.product.asin, pid: res.product.id || undefined, result: res });
     saveHistory();
     renderHistory();
   }
@@ -202,7 +210,7 @@
       return;
     }
     var mode = modeOverride || state.mode;
-    if (mode === 'deep' && !state.loggedIn) {
+    if (mode === 'deep' && !state.loggedIn && storeOf(url) === 'amazon') {
       show('home');
       $('link').value = url;
       setError({ title: 'err.deepLogin.t', text: 'err.deepLogin.d', actions: [
@@ -214,7 +222,7 @@
     state.url = url;
     state.raw = null; state.diag = null;
     $('link').value = url;
-    $('busyText').textContent = t('busy.opening');
+    $('busyText').textContent = t('busy.opening', { store: storeLabel(url) });
     show('busy');
     if (!A) return demo();
     call('start', url, mode);
@@ -229,7 +237,7 @@
     state.askUrl = url;
     $('link').value = url;
     $('askLink').textContent = url.replace(/^https?:\/\/(www\.)?/, '');
-    $('askDeepHint').textContent = t('hint.deep') + (state.loggedIn ? '' : t('hint.notLoggedIn', { store: storeName(state.store) }));
+    $('askDeepHint').textContent = t('hint.deep') + (state.loggedIn || storeOf(url) !== 'amazon' ? '' : t('hint.notLoggedIn', { store: storeName(state.store) }));
     show('ask');
   };
   function chooseMode(mode) {
@@ -262,7 +270,7 @@
     if (diag || detail) actions.push({ label: 'err.copyDiag', run: copyDiag });
     if (code !== 'load_failed') actions.push({ label: 'err.report', run: reportProblem });
     if (code === 'signin') actions.unshift({ label: 'err.signIn', run: function () { setError(null); call('loginTo', state.store); } });
-    if (ERR_KEYS[code]) setError({ title: 'err.' + code + '.t', text: 'err.' + code + '.d', actions: actions });
+    if (ERR_KEYS[code]) setError({ title: 'err.' + code + '.t', text: 'err.' + code + '.d', actions: actions, params: { store: storeLabel(state.url) } });
     else setError({ title: 'err.generic.t', raw: String(detail || t('err.unknown')), actions: actions });
   };
 
@@ -364,6 +372,10 @@
     }
     return t(n.k, p);
   }
+  function productName(p) {
+    if (p.title) return p.title;
+    return p.store === 'aliexpress' && p.id ? t('res.unknownAe', { id: p.id }) : t('res.unknown');
+  }
   function labelOf(res) {
     var l = isV2(res) ? t('grade.' + gradeKey(res.grade) + '.label') : res.label;
     return res.preliminary ? l + ' (' + t('res.preliminary') + ')' : l;
@@ -386,7 +398,8 @@
     var meta = [];
     if (x.stars) meta.push(x.stars + ' ★');
     if (x.date) meta.push(I.formatDate(x.date));
-    meta.push(x.vine ? t('ex.vine') : x.verified ? t('ex.verified') : t('ex.unverified'));
+    if (x.vine) meta.push(t('ex.vine'));
+    else if (x.verified != null) meta.push(x.verified ? t('ex.verified') : t('ex.unverified'));
     var q = I.getLang() === 'de' ? ['„', '“'] : ['“', '”'];
     return '<li class="example"><p class="example__quote">' + q[0] + esc(x.quote || x.title || '') + q[1] + '</p>' +
       '<p class="example__meta">' + esc(meta.join(', ')) + '</p></li>';
@@ -414,7 +427,7 @@
     var order = { bad: 0, warn: 1, info: 2 };
     issues.sort(function (a, b) { return order[a.level] - order[b.level] || b.penalty - a.penalty; });
 
-    var verdict = !v2 ? res.verdict : res.capped ? t(res.mode === 'deep' ? 'grade.cappedDeep.text' : 'grade.capped.text') : t('grade.' + gradeKey(g) + '.text');
+    var verdict = !v2 ? res.verdict : res.noReviews ? t('grade.none.noReviews') : res.capped ? t(res.mode === 'deep' ? 'grade.cappedDeep.text' : 'grade.capped.text') : t('grade.' + gradeKey(g) + '.text');
     var confLevel = v2 ? t('conf.' + res.confidence) : res.confidence;
     var confText = v2 ? t(res.confMsg.k, res.confMsg.p) : res.confidenceText;
 
@@ -424,8 +437,9 @@
     h += '<section class="seal">' +
       '<header class="report__head">' +
       (p.brand ? '<p class="report__brand">' + esc(p.brand) + '</p>' : '') +
-      '<h1 class="report__title">' + esc(p.title || t('res.unknown')) + '</h1>' +
-      (p.avg != null || p.total != null ? '<p class="report__rating"><span class="stars" aria-hidden="true">' + stars(p.avg) + '</span> ' +
+      '<h1 class="report__title">' + esc(productName(p)) + '</h1>' +
+      (res.noReviews ? '<p class="report__rating">' + esc(t('res.noRatings')) + '</p>' :
+        p.avg != null || p.total != null ? '<p class="report__rating"><span class="stars" aria-hidden="true">' + stars(p.avg) + '</span> ' +
         esc(t('res.rating', { avg: p.avg, total: p.total })) + '</p>' : '') +
       '</header>' +
       '<div class="verdict">' +
@@ -443,7 +457,15 @@
         '<p class="scale__meta"><span>' + t('res.score_html', { score: res.score }) + '</span><span>' + esc(t('res.checkedN', { n: res.reviewCount || 0 })) + '</span></p>';
     }
     h += '</section>';
-    h += '<p class="conf">' + esc(t('res.conf', { level: confLevel, text: confText })) + '</p>';
+    // Without any ratings there is nothing to show below the seal
+    if (!res.noReviews) h += renderBody(res, p, issues, infos, oks, nas, confLevel, confText, v2);
+    h += renderActions(p);
+    h += '<p class="disclaimer">' + esc(t('res.disclaimer', { date: I.formatDate(res.when) })) + '</p>';
+    finishResult(h, p, g);
+  }
+
+  function renderBody(res, p, issues, infos, oks, nas, confLevel, confText, v2) {
+    var h = '<p class="conf">' + esc(t('res.conf', { level: confLevel, text: confText })) + '</p>';
 
     if (res.notes && res.notes.length) {
       h += '<ul class="notes">' + res.notes.map(function (n) {
@@ -471,7 +493,7 @@
         var a = res.adjusted;
         var basis = v2 ? t('adj.basis.' + a.basis) : a.basis;
         h += '<p class="adj">' + t('res.adj_html', { clean: a.clean, all: a.all }) +
-          '<small>' + esc(t('res.adjBasis', { nClean: a.nClean, nAll: a.nAll, basis: basis })) + '</small></p>';
+          '<small>' + esc(t(a.store === 'aliexpress' ? 'res.adjBasisAe' : 'res.adjBasis', { nClean: a.nClean, nAll: a.nAll, basis: basis })) + '</small></p>';
       }
       h += '</section>';
     }
@@ -480,7 +502,7 @@
     if (res.critical && res.critical.length) {
       h += res.critical.map(function (c) {
         var meta = [I.formatDate(c.date)];
-        meta.push(c.verified ? t('ex.verified') : t('ex.unverified'));
+        if (c.verified != null) meta.push(c.verified ? t('ex.verified') : t('ex.unverified'));
         if (c.helpful) meta.push(t('voice.helpful', { n: c.helpful }));
         return '<div class="voice"><span class="voice__stars" role="img" aria-label="' + esc(t('stars.aria', { n: c.stars })) + '">' + stars(c.stars) + '</span>' +
           '<p class="voice__head">' + esc(c.title) + '</p>' +
@@ -490,13 +512,18 @@
       h += '<p class="finding__text" style="margin:0 0 12px">' + esc(t('res.noCritical')) + '</p>';
     }
     h += '</section>';
+    return h;
+  }
 
-    h += '<div class="actions"><button id="openAmz" class="btn btn--line" type="button">' + esc(t('res.open')) + '</button>' +
+  function renderActions(p) {
+    var h = '<div class="actions"><button id="openAmz" class="btn btn--outline" type="button">' + esc(t('res.open', { store: p.store === 'aliexpress' ? 'AliExpress' : 'Amazon' })) + '</button>' +
       '<button id="again" class="btn btn--primary" type="button">' + esc(t('res.again')) + '</button></div>';
     h += '<div class="small-actions">' + (state.raw || state.diag ? '<button id="diagBtn" class="btn btn--quiet" type="button">' + esc(t('res.diag')) + '</button>' +
       '<button id="reportBtn" class="btn btn--quiet" type="button">' + esc(t('err.report')) + '</button>' : '') + '</div>';
-    h += '<p class="disclaimer">' + esc(t('res.disclaimer', { date: I.formatDate(res.when) })) + '</p>';
+    return h;
+  }
 
+  function finishResult(h, p, g) {
     var rep = $('report');
     rep.innerHTML = h;
     rep.style.setProperty('--grade', gradeColor(g));

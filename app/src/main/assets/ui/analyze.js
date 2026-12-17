@@ -35,7 +35,9 @@
       new RegExp(INC + S + '{0,60}\\b' + LINK + '\\b' + S + '{0,30}' + POS, 'i'),
       new RegExp(POS + S + '{0,40}\\b' + LINK + '\\b' + S + '{0,40}' + INC2, 'i'),
       new RegExp('\\b' + COND + '\\b' + S + '{0,60}' + POS + S + '{0,80}' + INC, 'i'),
-      new RegExp(INC + S + '{0,80}\\b' + COND + '\\b' + S + '{0,60}' + POS, 'i')
+      new RegExp(INC + S + '{0,80}\\b' + COND + '\\b' + S + '{0,60}' + POS, 'i'),
+      // "für eine 5-Sterne-Bewertung bekomme ich 5 Euro zurück" – common on insert cards
+      new RegExp('\\b' + LINK + '\\b' + S + '{0,15}' + POS + S + '{0,40}\\b(?:bekomm\\w*|bekäme|erh[äa]lt\\w*|gibt|gab|gäbe|zahl\\w*|bot|biete\\w*|versproch\\w*|get|gets|got|receive\\w*|pay\\w*|offer\\w*)\\b' + S + '{0,40}' + INC, 'i')
     ],
     inc2: new RegExp(INC2, 'i'),
     offer: /\b(bot|biete\w*|angeboten|anbot|erhalte\w*|bekomm\w*|bekäme|zahl\w*|überweis\w*|zurück\w*|offer\w*|pay\w*|paid|sen[dt])\b/i,
@@ -99,7 +101,16 @@
   function normalize(raw) {
     var P = raw.phases || {};
     var pr = P.product || {};
-    var prod = pr.product || {};
+    var prod = {};
+    for (var pk in (pr.product || {})) prod[pk] = pr.product[pk];
+    // AliExpress: name and shop come from the product page, read separately
+    var item = P.item && P.item.product;
+    if (item) {
+      if (!prod.title && item.title) prod.title = item.title;
+      if (!prod.brand && item.shop) prod.brand = item.shop;
+      if (!prod.store && item.store) prod.store = item.store;
+    }
+    var store = prod.store === 'aliexpress' ? 'aliexpress' : 'amazon';
     var domain = (prod.domain || '').replace(/^(www|smile)\./, '');
     var homeRe = HOME[domain] || null;
     var byId = {}, all = [];
@@ -123,10 +134,13 @@
     add(pr.reviews, 'top');
     add(P.critical && P.critical.reviews, 'critical');
     add(P.recent && P.recent.reviews, 'recent');
+    // AliExpress: the newest reviews of a list that covers most of them
+    (pr.recentIds || []).forEach(function (id) { if (byId[id] && byId[id].src.indexOf('recent') < 0) byId[id].src.push('recent'); });
     function from(src) { return all.filter(function (r) { return r.src.indexOf(src) >= 0; }); }
     return {
       raw: raw,
       product: prod,
+      store: store,
       domain: domain,
       all: all,
       top: from('top'),
@@ -196,7 +210,7 @@
       return ex(r, r.flags.bribe ? 'bribe' : r.flags.change ? 'change' : 'card');
     });
     if (n === 0) return ok(c, M('bribe.ok'));
-    var m = M('bribe.hit', { n: n });
+    var m = M(D.store === 'aliexpress' ? 'bribe.hitAe' : 'bribe.hit', { n: n });
     if (n >= 3) return bad(c, 28, m);
     if (n === 2) return bad(c, 20, m);
     return warn(c, 12, m);
@@ -219,9 +233,10 @@
     var c = { id: 'incent' };
     c.examples = hits.slice(0, 3).map(function (r) { return ex(r, 'incent'); });
     if (!pos.length) return na(c, M('incent.na'));
-    if (!hits.length) return ok(c, M('incent.ok'));
+    var ae = D.store === 'aliexpress';
+    if (!hits.length) return ok(c, M(ae ? 'incent.okAe' : 'incent.ok'));
     var share = hits.length / pos.length;
-    var m = M('incent.hit', { n: hits.length, total: pos.length, pct: pct(hits.length, pos.length) });
+    var m = M(ae ? 'incent.hitAe' : 'incent.hit', { n: hits.length, total: pos.length, pct: pct(hits.length, pos.length) });
     if (share >= 0.25 && hits.length >= 2) return bad(c, 22, m);
     if (share >= 0.10 || hits.length >= 2) return warn(c, 12, m);
     return info(c, 4, m);
@@ -286,15 +301,16 @@
     if ((p.total || 0) < 30) return na(c, M('hist.tooFew', { total: p.total || 0 }));
     var h5 = h[5] || 0, h4 = h[4] || 0, h1 = h[1] || 0, mid = (h[2] || 0) + (h[3] || 0) + h4;
     var r45 = h5 ? h4 / h5 : 1;
-    var fewFour = h5 >= 70 && r45 < 0.09;
-    var polar = h1 >= 10 && h5 >= 60 && mid <= 15;
+    var ae = D.store === 'aliexpress';
+    var fewFour = ae ? h5 >= 85 && r45 < 0.05 : h5 >= 70 && r45 < 0.09;
+    var polar = ae ? h1 >= 12 && h5 >= 60 && mid <= 12 : h1 >= 10 && h5 >= 60 && mid <= 15;
     var pp = { h5: h5, h4: h4, h1: h1 };
     var msgs = [];
     if (fewFour) msgs.push(M('hist.fewFour', pp));
     if (polar) { if (msgs.length) msgs.push(M('space')); msgs.push(M('hist.polar', pp)); }
     if (fewFour && polar) return bad(c, 15, msgs);
     if (fewFour || polar) return warn(c, polar ? 10 : 8, msgs);
-    if (h5 >= 88 && (p.total || 0) >= 100) return info(c, 4, M('hist.high', pp));
+    if (!ae && h5 >= 88 && (p.total || 0) >= 100) return info(c, 4, M('hist.high', pp));
     return ok(c, M('hist.ok', pp));
   }
 
@@ -302,7 +318,7 @@
     var c = { id: 'trend' };
     var rec = D.recent.filter(function (r) { return r.stars; });
     var ha = histAvg(D.product.histogram);
-    if (rec.length < 15 || ha == null) return na(c, M('common.deepOnly'));
+    if (rec.length < 15 || ha == null) return na(c, M(D.store === 'aliexpress' ? 'trend.naAe' : 'common.deepOnly'));
     var ra = mean(rec.map(function (r) { return r.stars; }));
     var diff = ra - ha;
     var base = M('trend.base', { count: rec.length, ra: ra, ha: ha });
@@ -313,10 +329,12 @@
 
   function checkBurst(D) {
     var c = { id: 'burst' };
-    var rec = D.recent.filter(function (r) { return r.ms; }).sort(function (a, b) { return a.ms - b.ms; });
-    if (rec.length < 15) return na(c, M('common.deepOnly'));
+    var ae = D.store === 'aliexpress';
+    // Amazon: the newest reviews; AliExpress: every review read (its list is not sorted by date)
+    var rec = (ae ? D.all : D.recent).filter(function (r) { return r.ms; }).sort(function (a, b) { return a.ms - b.ms; });
+    if (rec.length < 15) return na(c, M(ae ? 'common.tooFew' : 'common.deepOnly'));
     var span = Math.max(1, (rec[rec.length - 1].ms - rec[0].ms) / DAY);
-    if (span < 6) return ok(c, M('burst.short', { count: rec.length }));
+    if (span < 6) return ok(c, M(ae ? 'burst.shortAe' : 'burst.short', { count: rec.length }));
     var best = { n: 0, i: 0 };
     for (var i = 0; i < rec.length; i++) {
       var n = 0;
@@ -327,10 +345,10 @@
     var five = win.filter(function (r) { return r.stars === 5; }).length;
     var expected = rec.length * Math.min(3, span) / span;
     var factor = best.n / Math.max(expected, 0.5);
-    var base = M('burst.base', { k: best.n, count: rec.length, from: isoOf(win[0].ms), five: five });
-    if (best.n >= 8 && factor >= 6 && five / best.n >= 0.7) return bad(c, 16, [base, M('burst.bad')]);
+    var base = M(ae ? 'burst.baseAe' : 'burst.base', { k: best.n, count: rec.length, from: isoOf(win[0].ms), five: five });
+    if (best.n >= 8 && factor >= 6 && five / best.n >= 0.7) return bad(c, 16, [base, M(ae ? 'burst.badAe' : 'burst.bad')]);
     if (best.n >= 5 && factor >= 4 && five / best.n >= 0.7) return warn(c, 10, [base, M('burst.warn')]);
-    return ok(c, M('burst.ok'));
+    return ok(c, M(ae ? 'burst.okAe' : 'burst.ok'));
   }
 
   function checkHijack(D) {
@@ -439,7 +457,7 @@
     var titleCats = catsIn(titleToks);
     var byCat = {};
     revs.forEach(function (r) {
-      var rt = toks((r.title || '') + ' ' + (r.body || ''));
+      var rt = toks((r.title || '') + ' ' + (r.body || '') + ' ' + (r.variant || ''));
       var mentionsProduct = rt.some(function (x) { return x.length >= 4 && keyToks.some(function (k) { return sharesWord(x, k); }); });
       if (mentionsProduct) return;
       var cats = catsIn(rt);
@@ -456,6 +474,48 @@
     var m = M('mismatch.hit', { n: best.length, word: best[0].word });
     if (best.length >= 3) return bad(c, 20, m);
     return warn(c, 10, m);
+  }
+
+  /* AliExpress: positive reviews that only praise shipping, packaging or the seller say little about the product */
+  var SHIP_WORDS = ['versand', 'versendet', 'lieferung', 'geliefert', 'lieferzeit', 'angekommen', 'ankunft', 'paket', 'verpack',
+    'verkäufer', 'händler', 'shop', 'laden', 'kommunikation', 'zustellung', 'shipping', 'shipped', 'ship', 'deliver', 'arriv',
+    'package', 'packag', 'packed', 'parcel', 'seller', 'store', 'communicat', 'tracking', 'courier'];
+  var FILLER = /^(sehr|super|alles|echt|wirklich|total|danke|dank|vielen|gut|gute|guter|gutes|top|toll|prima|perfekt|schnell\w*|empfehl\w*|empfohlen|zu|ist|war|waren|und|der|die|das|den|dem|wie|beschrieben|beschreibung|ok|okay|in|ordnung|zufrieden\w*|kam|kamen|an|sicher|gekommen|ich|es|mit|auch|noch|nochmal|wieder|bestellen|bestelle|bestellt|kaufe|gerne|gern|schön|freundlich\w*|zeit|pünktlich|rechtzeitig|very|good|great|fast|quick|quickly|thanks|thank|you|all|recommend\w*|as|described|description|the|and|is|was|were|it|everything|perfect|nice|excellent|well|satisfied|i|to|a|came|on|time|again|will|order|buy|so|really|super|ok|wow|best|happy|friendly|in|condition|safe|safely|delivered|received|got|item|product|produkt|artikel|ware|erhalten)$/;
+  function shipOnly(r) {
+    var tk = toks(r.body);
+    if (tk.length < 2 || tk.length > 25) return false;
+    var ship = 0, other = 0;
+    tk.forEach(function (x) {
+      if (SHIP_WORDS.some(function (w) { return x.indexOf(w) === 0; })) ship++;
+      else if (!FILLER.test(x)) other++;
+    });
+    return ship > 0 && other <= Math.floor(tk.length * 0.15);
+  }
+  function checkShipping(D) {
+    var c = { id: 'shipping' };
+    var pos = D.unbiased.filter(function (r) { return (r.stars || 0) >= 4 && wc(r.body) >= 2; });
+    if (pos.length < 8) return na(c, M('shipping.na'));
+    var hits = pos.filter(shipOnly);
+    c.examples = hits.slice(0, 2).map(function (r) { return ex(r); });
+    var base = M('shipping.base', { n: hits.length, total: pos.length });
+    if (hits.length / pos.length >= 0.5) return info(c, 3, [base, M('shipping.info')]);
+    return ok(c, M('shipping.ok'));
+  }
+
+  /* AliExpress: buyers who first rated well and later added that something went wrong */
+  var LATER_BAD = /(kaputt|defekt|funktioniert\w*\s+(?:nicht|kaum)|geht\s+nicht|nicht\s+mehr|aufgehört|ausgefallen|gebrochen|gerissen|abgebrochen|rostet|verrostet|schlecht|enttäusch|mangel|mängel|fehlerhaft|leider|reklam|rückerstatt|broke|broken|stopped|not\s+work|doesn'?t\s+work|does\s+not\s+work|no\s+longer|died|dead|faulty|defect|poor|bad|disappoint|fell\s+apart|refund|unfortunately|rust|cracked|peeled|faded)/i;
+  function checkFollowUp(D) {
+    var c = { id: 'followup' };
+    var fu = D.all.filter(function (r) { return r.followUp && r.followUp.text; });
+    if (!fu.length) return na(c, M('followup.na'));
+    var hits = fu.filter(function (r) { return (r.stars || 0) >= 4 && LATER_BAD.test(r.followUp.text); });
+    c.examples = hits.slice(0, 3).map(function (r) {
+      return { stars: r.stars, title: '', date: r.date, verified: null, vine: false, quote: cut(r.followUp.text, 200) };
+    });
+    if (!hits.length) return ok(c, M('followup.ok', { n: fu.length }));
+    var m = M('followup.hit', { n: hits.length });
+    if (hits.length >= 2) return warn(c, 8, m);
+    return info(c, 3, m);
   }
 
   /* Brand names that look like a random string of capital letters: a weak hint only */
@@ -494,7 +554,19 @@
     flagReviews(D);
     var pairs = findDuplicates(D);
 
-    var checks = [
+    var checks = D.store === 'aliexpress' ? [
+      // AliExpress: only buyers can review, there is no Vine and no listing date
+      checkManipulation(D),
+      checkDuplicates(D, pairs),
+      checkIncentivized(D),
+      checkHistogram(D),
+      checkMismatch(D),
+      checkFollowUp(D),
+      checkTrend(D),
+      checkBurst(D),
+      checkShipping(D),
+      checkFakeClaims(D)
+    ] : [
       checkManipulation(D),
       checkDuplicates(D, pairs),
       checkIncentivized(D),
@@ -527,13 +599,15 @@
     if (grade === 'A' && n < 20) { grade = 'B'; capped = true; }
     var preliminary = grade !== '?' && n < 12;
 
+    // The shop says the product has no ratings at all (common for new AliExpress listings)
+    var noReviews = p.total === 0 && n === 0;
     var conf = n >= 40 ? 'high' : n >= 12 ? 'medium' : 'low';
     var confMsg = conf === 'low' ? M(raw.mode === 'deep' ? 'conf.fewDeep' : 'conf.few', { n: n }) : M('conf.checked', { n: n });
 
     // Adjusted sample average
     var sample = D.recent.length >= 15 ? D.recent : D.unbiased;
     var rated = sample.filter(function (r) { return r.stars; });
-    var cleanSet = rated.filter(function (r) { return r.verified && !r.vine && !r.flags.incent && !r.flags.dup; });
+    var cleanSet = rated.filter(function (r) { return (r.verified || r.verified === null) && !r.vine && !r.flags.incent && !r.flags.dup; });
     var adjusted = null;
     if (cleanSet.length >= 6 && rated.length >= 8) {
       adjusted = {
@@ -541,7 +615,8 @@
         clean: mean(cleanSet.map(function (r) { return r.stars; })),
         nAll: rated.length,
         nClean: cleanSet.length,
-        basis: D.recent.length >= 15 ? 'newest' : 'visible'
+        basis: D.recent.length >= 15 ? 'newest' : D.store === 'aliexpress' ? 'checked' : 'visible',
+        store: D.store
       };
     }
 
@@ -555,15 +630,22 @@
     var notes = [];
     if (flags.restricted) notes.push({ level: 'warn', k: 'note.restricted', p: { store: store } });
     if (flags.needsLogin) notes.push({ level: 'info', k: 'note.needsLogin', p: { store: store } });
-    if (!p.histogram) notes.push({ level: 'info', k: 'note.noHist', p: {} });
-    if (n === 0 && (p.total || 0) > 0) notes.push({ level: 'warn', k: 'note.noText', p: {} });
+    if (!p.histogram && !noReviews) notes.push({ level: 'info', k: 'note.noHist', p: {} });
+    if (D.store === 'aliexpress') {
+      var withText = D.all.filter(function (r) { return wc(r.body) >= 2; }).length;
+      var pages = ((raw.phases || {}).product || {}).blocks || {};
+      if (pages.limited) notes.push({ level: 'info', k: 'note.limitedAe', p: { n: n } });
+      if (n > 0 && withText === 0) notes.push({ level: 'info', k: 'note.noTextAe', p: {} });
+      else if (n >= 10 && withText < n / 2) notes.push({ level: 'info', k: 'note.fewTextAe', p: { n: withText, total: n } });
+      if (!p.title) notes.push({ level: 'info', k: 'note.noTitleAe', p: {} });
+    } else if (n === 0 && (p.total || 0) > 0) notes.push({ level: 'warn', k: 'note.noText', p: {} });
     if ((flags.errors || []).length) notes.push({ level: 'info', k: 'note.errors', p: { codes: flags.errors.slice(0, 5) } });
 
     return {
       version: 2,
       when: D.now,
       product: {
-        title: p.title || '', brand: p.brand || '', asin: p.asin || '', url: p.url || '', domain: D.domain,
+        title: p.title || '', brand: p.brand || '', asin: p.asin || '', id: p.id || '', store: D.store, url: p.url || '', domain: D.domain,
         avg: p.avg, total: p.total, histogram: p.histogram || null, seller: p.seller || '',
         firstAvailable: p.firstAvailable || null, bought: p.bought || null
       },
@@ -575,6 +657,7 @@
       confidence: conf,
       confMsg: confMsg,
       reviewCount: n,
+      noReviews: noReviews,
       adjusted: adjusted,
       checks: checks,
       warnings: checks.filter(function (c) { return c.level === 'bad' || c.level === 'warn'; }).map(function (c) { return c.id; }),
