@@ -130,6 +130,8 @@
       'grade.cappedDeep.text': 'Keine typischen Fake-Muster gefunden. Die beste Note gibt es erst ab 20 geprüften Rezensionen.',
       'res.preliminary': 'vorläufig',
       'stamp.ringPrelim': 'VORLÄUFIG • {date} • REZI-CHECK • ',
+      'grade.none.noReviews': 'Für dieses Produkt gibt es noch keine Bewertungen.',
+      'res.noRatings': 'Noch keine Bewertungen',
       'grade.none.label': 'Zu wenig Daten', 'grade.none.text': 'Für eine Einschätzung fehlen Bewertungen oder Rezensionen.',
 
       'conf.high': 'hoch', 'conf.medium': 'mittel', 'conf.low': 'gering',
@@ -413,6 +415,8 @@
       'grade.cappedDeep.text': 'No typical fake-review patterns found. The best grade needs at least 20 checked reviews.',
       'res.preliminary': 'preliminary',
       'stamp.ringPrelim': 'PRELIMINARY • {date} • REZI-CHECK • ',
+      'grade.none.noReviews': 'This product has no ratings yet.',
+      'res.noRatings': 'No ratings yet',
       'grade.none.label': 'Not enough data', 'grade.none.text': 'There are not enough ratings or reviews to judge.',
 
       'conf.high': 'high', 'conf.medium': 'medium', 'conf.low': 'low',

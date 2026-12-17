@@ -427,7 +427,7 @@
     var order = { bad: 0, warn: 1, info: 2 };
     issues.sort(function (a, b) { return order[a.level] - order[b.level] || b.penalty - a.penalty; });
 
-    var verdict = !v2 ? res.verdict : res.capped ? t(res.mode === 'deep' ? 'grade.cappedDeep.text' : 'grade.capped.text') : t('grade.' + gradeKey(g) + '.text');
+    var verdict = !v2 ? res.verdict : res.noReviews ? t('grade.none.noReviews') : res.capped ? t(res.mode === 'deep' ? 'grade.cappedDeep.text' : 'grade.capped.text') : t('grade.' + gradeKey(g) + '.text');
     var confLevel = v2 ? t('conf.' + res.confidence) : res.confidence;
     var confText = v2 ? t(res.confMsg.k, res.confMsg.p) : res.confidenceText;
 
@@ -438,7 +438,8 @@
       '<header class="report__head">' +
       (p.brand ? '<p class="report__brand">' + esc(p.brand) + '</p>' : '') +
       '<h1 class="report__title">' + esc(productName(p)) + '</h1>' +
-      (p.avg != null || p.total != null ? '<p class="report__rating"><span class="stars" aria-hidden="true">' + stars(p.avg) + '</span> ' +
+      (res.noReviews ? '<p class="report__rating">' + esc(t('res.noRatings')) + '</p>' :
+        p.avg != null || p.total != null ? '<p class="report__rating"><span class="stars" aria-hidden="true">' + stars(p.avg) + '</span> ' +
         esc(t('res.rating', { avg: p.avg, total: p.total })) + '</p>' : '') +
       '</header>' +
       '<div class="verdict">' +
@@ -456,7 +457,15 @@
         '<p class="scale__meta"><span>' + t('res.score_html', { score: res.score }) + '</span><span>' + esc(t('res.checkedN', { n: res.reviewCount || 0 })) + '</span></p>';
     }
     h += '</section>';
-    h += '<p class="conf">' + esc(t('res.conf', { level: confLevel, text: confText })) + '</p>';
+    // Without any ratings there is nothing to show below the seal
+    if (!res.noReviews) h += renderBody(res, p, issues, infos, oks, nas, confLevel, confText, v2);
+    h += renderActions(p);
+    h += '<p class="disclaimer">' + esc(t('res.disclaimer', { date: I.formatDate(res.when) })) + '</p>';
+    finishResult(h, p, g);
+  }
+
+  function renderBody(res, p, issues, infos, oks, nas, confLevel, confText, v2) {
+    var h = '<p class="conf">' + esc(t('res.conf', { level: confLevel, text: confText })) + '</p>';
 
     if (res.notes && res.notes.length) {
       h += '<ul class="notes">' + res.notes.map(function (n) {
@@ -503,13 +512,18 @@
       h += '<p class="finding__text" style="margin:0 0 12px">' + esc(t('res.noCritical')) + '</p>';
     }
     h += '</section>';
+    return h;
+  }
 
-    h += '<div class="actions"><button id="openAmz" class="btn btn--line" type="button">' + esc(t('res.open', { store: p.store === 'aliexpress' ? 'AliExpress' : 'Amazon' })) + '</button>' +
+  function renderActions(p) {
+    var h = '<div class="actions"><button id="openAmz" class="btn btn--outline" type="button">' + esc(t('res.open', { store: p.store === 'aliexpress' ? 'AliExpress' : 'Amazon' })) + '</button>' +
       '<button id="again" class="btn btn--primary" type="button">' + esc(t('res.again')) + '</button></div>';
     h += '<div class="small-actions">' + (state.raw || state.diag ? '<button id="diagBtn" class="btn btn--quiet" type="button">' + esc(t('res.diag')) + '</button>' +
       '<button id="reportBtn" class="btn btn--quiet" type="button">' + esc(t('err.report')) + '</button>' : '') + '</div>';
-    h += '<p class="disclaimer">' + esc(t('res.disclaimer', { date: I.formatDate(res.when) })) + '</p>';
+    return h;
+  }
 
+  function finishResult(h, p, g) {
     var rep = $('report');
     rep.innerHTML = h;
     rep.style.setProperty('--grade', gradeColor(g));

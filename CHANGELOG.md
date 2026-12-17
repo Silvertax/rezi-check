@@ -7,6 +7,11 @@
 - **AliExpress:** share a product from the AliExpress app or paste an AliExpress link, and Rezi-Check checks its reviews – no sign-in needed. “Quick” reads up to 100 reviews, “Thorough” up to 300.
 - **Checks for AliExpress:** buyers who first rated well and later added that the product broke, and good reviews that only praise shipping or the seller. Reviews about a different product now also count the variant that was bought, which uncovers merged listings.
 - **Insert cards:** “for a 5-star review I get 5 euros back” is now recognized as a paid review, on Amazon too.
+- **No ratings yet:** for a product without any ratings the result now says so, instead of “0.0 out of 5” and empty findings.
+
+### Fixes
+
+- The “Open on Amazon / AliExpress” button on the result has its outline again.
 
 ### Notes
 

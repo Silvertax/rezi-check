@@ -599,6 +599,8 @@
     if (grade === 'A' && n < 20) { grade = 'B'; capped = true; }
     var preliminary = grade !== '?' && n < 12;
 
+    // The shop says the product has no ratings at all (common for new AliExpress listings)
+    var noReviews = p.total === 0 && n === 0;
     var conf = n >= 40 ? 'high' : n >= 12 ? 'medium' : 'low';
     var confMsg = conf === 'low' ? M(raw.mode === 'deep' ? 'conf.fewDeep' : 'conf.few', { n: n }) : M('conf.checked', { n: n });
 
@@ -628,7 +630,7 @@
     var notes = [];
     if (flags.restricted) notes.push({ level: 'warn', k: 'note.restricted', p: { store: store } });
     if (flags.needsLogin) notes.push({ level: 'info', k: 'note.needsLogin', p: { store: store } });
-    if (!p.histogram) notes.push({ level: 'info', k: 'note.noHist', p: {} });
+    if (!p.histogram && !noReviews) notes.push({ level: 'info', k: 'note.noHist', p: {} });
     if (D.store === 'aliexpress') {
       var withText = D.all.filter(function (r) { return wc(r.body) >= 2; }).length;
       var pages = ((raw.phases || {}).product || {}).blocks || {};
@@ -655,6 +657,7 @@
       confidence: conf,
       confMsg: confMsg,
       reviewCount: n,
+      noReviews: noReviews,
       adjusted: adjusted,
       checks: checks,
       warnings: checks.filter(function (c) { return c.level === 'bad' || c.level === 'warn'; }).map(function (c) { return c.id; }),
